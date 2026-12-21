@@ -32,6 +32,7 @@ AirPods reach whichever device has them.
 | **R7** | Connected but no ear report yet on this connection: the last advertisement (from before connecting) stands, however old. | 10-22 21:43:49: Play here refused as "nobody wears them", only "Move here" worked. | `InEar` | emulator `no ear report on this connection...` |
 | **R10** | Already connected (older than 6 s), Play here waits for no device list: one that hasn't come on this connection doesn't come by waiting. Whoever talked to this computer through the AirPods (audio source, smart routing) is asked to let go along with the list. | 10-23 19:06:42: 10 s waited for a list that never came, `asking 0`, back after 10 s. | `TakeOver`, `Talking`, `Claim` | emulator `R10: no list on this connection...` |
 | **R12** | The claim goes out only once the control channel is up (`aapReady`, after the AAP handshake), 5 s at most: BlueZ's Connect returns at once, the link comes 1–2 s later and the channel ~2 s after that. And "already ours" only once the AirPods confirmed the claim (`owns connection 1`). | 10-23 19:46:39: claim sent 1 s before the channel was up, never confirmed; the laptop was sure it had them, the next Play here did nothing. | `TakeOver`, `AapDevice::aapReady` | emulator `R12: the claim only once the control channel is up` (fails without the wait); the confirmation: hardware only |
+| **R13** | Playback without a media player (games) starts a takeover too, read off the applications' streams: after 3 s of playing (no chimes; system sounds, screen readers and filters never), once per application, and again only after 5 s without a stream. What already plays when they're put in is no start (R8), nor is a game that plays on or reopens its output after the iPhone took them. | 12-20: Path of Exile 2 (Steam) with sound, AirPods out of the case before; nothing happened until connected by hand, games don't speak MPRIS. | `StreamStarts`, `HoldWorker` | selftest `Stream starts: ...`, emulator `R13: ...` |
 | **R9** | This computer connects the AirPods only to take them over (Play here, put in while playing, Move here), never just because they're worn. | 10-22 20:33 and 21:22: connecting early, with or without a claim, and the iPhone stayed unconnected. | (absent on purpose) | hardware only |
 
 ## Lid popup
@@ -64,7 +65,8 @@ Case closed 30 s before each part; `python3 tools/check_switch_log.py --since "H
 3. **C** Put in and Play here at once, then the iPhone.
 4. **D** Music already playing here, put in: they stay on the iPhone; pause and Play here, then the iPhone.
 5. **E** Connect from the open case with music playing (R5), then put in.
-6. **F** Put them away into the open case: no popup (P1); close, open: popup (P2).
+6. **G** Put in, start a game (sound for 3 s), then Play on the iPhone: the running game leaves them there.
+7. **F** Put them away into the open case: no popup (P1); close, open: popup (P2).
 
 Each part passes when nothing had to be picked by hand on the iPhone, no "Move here" was needed, and the checker
 reports no failure.

@@ -734,6 +734,29 @@ int EmulateAirPods()
         Check("R12: the claim only once the control channel is up", !pods.claimedEarly && pods.Sent(AapAudioSwitchCapability::OwnsConnection(true)));
         pods.afterConnect = nullptr;
 
+        // R13: a game has a stream but no media player. The iPhone has them; a system sound leaves them there, the game
+        // takes them, and once the iPhone took them back the game playing on doesn't pull them over again.
+        auto stream = [](const char *role, const char *seconds) {
+            return "timeout " + std::string(seconds) + " paplay --raw --client-name=emulated-game --property=media.role=" + role + " /dev/zero >/dev/null 2>&1";
+        };
+        std::this_thread::sleep_for(std::chrono::milliseconds(3100));
+        music.Set("Paused");
+        pods.Receive(inEar(0x00, 0x00));
+        pods.Receive(iphoneTakes());
+        pods.ClearSent();
+        Sh(stream("event", "6"));
+        Check("R13: a system sound doesn't take them", !pods.ownsAudio && !pods.Sent(AapAudioSwitchCapability::OwnsConnection(true)));
+        std::thread game([&] { Sh(stream("game", "20")); });
+        Check("R13: a game without a media player takes them", WaitFor([&] { return pods.ownsAudio.load(); }, 8000) &&
+              pods.Sent(AapAudioSwitchCapability::OwnsConnection(true)) && pods.Sent(AapAudioSwitchCapability::HijackRequest(IPHONE)));
+        std::this_thread::sleep_for(std::chrono::milliseconds(6000)); // the takeover's end and its grace
+        pods.Receive(iphoneTakes());
+        pods.ClearSent();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5000));
+        Check("R13: the iPhone takes them back, the game playing on leaves them there",
+              !pods.ownsAudio && !pods.Sent(AapAudioSwitchCapability::OwnsConnection(true)));
+        game.join();
+
         std::this_thread::sleep_for(std::chrono::milliseconds(1000)); // detached workers finish before the device goes
         Sh("pactl unload-module " + speakers);
     }

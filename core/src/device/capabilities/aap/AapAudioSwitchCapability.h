@@ -7,6 +7,7 @@
 #include <condition_variable>
 #include <thread>
 #include <chrono>
+#include <map>
 #include <mutex>
 #include <optional>
 
@@ -71,6 +72,18 @@ namespace MyPods
         void Reset() override;
 
     public:
+        // R13: playback that starts without a media player (games), read off the applications' streams. An application
+        // starts once it has played for 3 s, so a chime doesn't count, and again only after 5 s without a stream: a game
+        // that reopens its output because the iPhone took the AirPods doesn't pull them back.
+        // ponytail: an open stream counts as playing even while it's silent; measuring its level would tell
+        struct StreamStarts
+        {
+            struct App { int64_t since, seen; bool started; };
+            std::map<std::string, App> apps;
+            bool first = true; // what already plays at the first look didn't start now
+            std::optional<std::string> Update(const std::vector<StreamInfo> &streams, int64_t now);
+        };
+
         explicit AapAudioSwitchCapability(AapDevice &device);
         ~AapAudioSwitchCapability() override;
         void SetFromJson(const nlohmann::json &json) override;

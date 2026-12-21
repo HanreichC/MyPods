@@ -282,9 +282,17 @@ namespace MyPods
             [](pa_context*, const pa_sink_input_info* info, int eol, void* userdata) {
                 if (eol || !info)
                     return;
+                auto prop = [&](const char *key) { const char *v = pa_proplist_gets(info->proplist, key); return std::string(v ? v : ""); };
+                auto role = prop(PA_PROP_MEDIA_ROLE);
+                std::string app;
+                // node.link-group: a filter or loopback (our effect chain, EasyEffects) passing on what others play
+                if (role != "event" && role != "a11y" && role != "DSP" && prop("node.link-group").empty())
+                    for (const char *key : {PA_PROP_APPLICATION_NAME, PA_PROP_APPLICATION_PROCESS_BINARY, "node.name"})
+                        if (app = prop(key); !app.empty())
+                            break;
                 static_cast<std::vector<StreamInfo>*>(userdata)->push_back({info->sink, info->sample_spec.rate,
                     pa_sample_format_to_string(info->sample_spec.format), info->sample_spec.channels,
-                    static_cast<double>(pa_cvolume_avg(&info->volume)) / PA_VOLUME_NORM, info->corked != 0});
+                    static_cast<double>(pa_cvolume_avg(&info->volume)) / PA_VOLUME_NORM, info->corked != 0, app});
             }, &streams));
         return streams;
     }

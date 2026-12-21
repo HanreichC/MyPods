@@ -51,6 +51,7 @@ namespace MyPods{
         uint8_t channels = 0;
         double volume = 1;  // 1 = 100 %, averaged over the channels
         bool paused = false; // corked: connected but not playing
+        std::string app;     // whose playback it is; empty for system sounds, screen readers and filters
 
         bool operator==(const StreamInfo&) const = default;
     };

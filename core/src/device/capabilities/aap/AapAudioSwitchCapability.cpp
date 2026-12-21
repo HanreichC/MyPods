@@ -311,13 +311,42 @@ namespace MyPods
         holdWake.notify_one();
     }
 
+    std::optional<std::string> AapAudioSwitchCapability::StreamStarts::Update(const std::vector<StreamInfo> &streams, int64_t now)
+    {
+        std::optional<std::string> started;
+        for (const auto &stream : streams)
+        {
+            if (stream.paused || stream.app.empty())
+                continue;
+            auto &app = apps.try_emplace(stream.app, App{now, now, first}).first->second;
+            app.seen = now;
+            if (!app.started && now - app.since >= 3000)
+            {
+                app.started = true;
+                started = stream.app;
+            }
+        }
+        std::erase_if(apps, [&](const auto &entry) {
+            return entry.second.seen != now && (!entry.second.started || now - entry.second.seen >= 5000);
+        });
+        first = false;
+        return started;
+    }
+
     void AapAudioSwitchCapability::HoldWorker()
     {
+        StreamStarts starts;
         std::unique_lock lock{holdLock};
         while (!holdExit)
         {
             holdKick = false;
             lock.unlock();
+            // looked at all the time, worn or not: putting them in while something plays isn't a start (R8)
+            if (auto app = starts.Update(device.GetAudioClient()->GetStreams(), NowMs()))
+            {
+                Logger::Info("AutoSwitch: %s started playing", app->c_str());
+                TakeOver(false);
+            }
             UpdateHold();
             lock.lock();
             // the BLE in-ear bits have no event of their own; a second is quick enough to be in place before anything plays

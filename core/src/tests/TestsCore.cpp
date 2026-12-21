@@ -14,6 +14,7 @@
 #include "device/capabilities/cmn/CmnAudioEffectsCapabilities.h"
 #include "dbus/BatteryProvider.h"
 #include "device/capabilities/aap/AapControlCapability.h"
+#include "device/capabilities/aap/AapAudioSwitchCapability.h"
 #include "device/capabilities/aap/AapAttCapabilities.h"
 #include "device/capabilities/aap/AapConversationAwarenessStateCapability.h"
 #include "sdk/aap/Att.h"
@@ -303,6 +304,28 @@ TestsCore::TestsCore()
              rule.find("{ device.name = \"bluez_card.AA_BB_CC_DD_EE_FF\" }") != std::string::npos &&
              rule.find("bluez_card.11_22_33_44_55_66") != std::string::npos && rule.find("bluez5.a2dp.aac.bitratemode = 5") != std::string::npos &&
              rule.find("bluez5.a2dp.ldac.quality = \"hq\"") != std::string::npos && AudioEffects::BluetoothQualityConfig({}).empty());
+    }
+
+    // R13: playback that starts without a media player, second by second
+    {
+        AapAudioSwitchCapability::StreamStarts starts;
+        int64_t now = 100000;
+        auto play = [&](std::vector<std::string> apps, int seconds, bool paused = false)
+        {
+            std::vector<StreamInfo> streams;
+            for (auto &app : apps)
+                streams.push_back({7, 48000, "float32le", 2, 1.0, paused, app});
+            std::string started;
+            for (int i = 0; i < seconds; i++, now += 1000)
+                started += starts.Update(streams, now).value_or("");
+            return started;
+        };
+        Test("Stream starts: already playing at the first look is no start", play({"radio"}, 10).empty());
+        Test("Stream starts: a game does, once", play({"radio", "game"}, 20) == "game");
+        Test("Stream starts: its stream reopened within 5 s is the same playback", play({"radio"}, 3).empty() && play({"radio", "game"}, 10).empty());
+        Test("Stream starts: again after a longer silence", play({"game"}, 8, true).empty() && play({"game"}, 5) == "game");
+        Test("Stream starts: chimes, system sounds and filters don't", play({"chat"}, 2).empty() && play({}, 1).empty() && play({"chat"}, 2).empty() &&
+                                                                      play({""}, 10).empty());
     }
 
     // log lines longer than the old 512 byte buffer: whole, not read past the buffer
